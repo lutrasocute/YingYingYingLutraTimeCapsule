@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>露軍時光膠囊</title>
+  <link rel="icon" href="img/LOGO.ico" type="image/x-icon" />
+  <link rel="shortcut icon" href="img/LOGO.ico" type="image/x-icon" />
+
+  <!-- Google Fonts: Noto Sans TC 繁體中文思源黑體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Matter.js 2D 物理引擎 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+
+  <!-- Lucide Icons 簡約圖示庫 -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* ==========================================================================
+       星夜時光膠囊專屬視覺系統（深邃午夜藍星空 + 螢火微光 + 柔光水晶球）
+       ========================================================================== */
+    :root {
+      --bg-night-top: #060913;
+      --bg-night-bottom: #0f172a;
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --glass-bg: rgba(12, 18, 34, 0.72);
+      --glass-border: rgba(148, 163, 184, 0.16);
+      --modal-bg: rgba(11, 16, 30, 0.92);
+      --shadow-circle: 0 14px 30px -6px rgba(0, 0, 0, 0.72), 0 0 20px -2px var(--orb-glow, rgba(148, 163, 184, 0.16)), inset 0 1px 2px rgba(255, 255, 255, 0.32), inset 6px 10px 20px rgba(255, 255, 255, 0.09), inset -8px -12px 24px rgba(2, 6, 23, 0.65), inset 0 -4px 12px var(--orb-caustic, rgba(255, 255, 255, 0.14));
+      --shadow-circle-hover: 0 20px 40px -6px rgba(0, 0, 0, 0.85), 0 0 30px 2px var(--orb-glow, rgba(255, 255, 255, 0.28)), inset 0 1px 3px rgba(255, 255, 255, 0.45), inset 8px 12px 24px rgba(255, 255, 255, 0.14), inset -8px -12px 24px rgba(2, 6, 23, 0.68), inset 0 -6px 16px var(--orb-caustic, rgba(255, 255, 255, 0.22));
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 0%, #16213e 0%, #090d1a 52%, #05070f 100%);
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    /* 背景星雲光暈與微光星空畫布 */
+    #starfield-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .nebula-glow {
+      position: fixed;
+      border-radius: 9999px;
+      filter: blur(110px);
+      pointer-events: none;
+      z-index: 2;
+      opacity: 0.35;
+    }
+
+    /* 暗夜毛玻璃面板 */
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    .modal-surface {
+      background: var(--modal-bg);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.85);
+    }
+
+    /* ==========================================================================
+       圓形時光膠囊 DOM 樣式（位置由 Matter.js 60fps 同步驅動）
+       ========================================================================== */
+    #bubbles-layer {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      z-index: 10;
+      touch-action: none;
+    }
+
+    .bubble-node {
+      position: absolute;
+      top: 0;
+      left: 0;
+      border-radius: 9999px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 14px 16px;
+      cursor: grab;
+      isolation: isolate;
+      backdrop-filter: blur(10px) saturate(120%);
+      -webkit-backdrop-filter: blur(10px) saturate(120%);
+      box-shadow: var(--shadow-circle);
+      will-change: transform;
+      transition: box-shadow 0.28s ease, opacity 0.35s ease, filter 0.35s ease;
+      overflow: hidden;
+    }
+
+    /* 水晶球左上方柔和高光（Soft Specular Highlight） */
+    .bubble-node::before {
+      content: '';
+      position: absolute;
+      top: 7%;
+      left: 15%;
+      width: 52%;
+      height: 26%;
+      border-radius: 50%;
+      transform: rotate(-26deg);
+      background: radial-gradient(
+        ellipse at 50% 36%,
+        rgba(255, 255, 255, 0.36) 0%,
+        rgba(255, 255, 255, 0.1) 50%,
+        rgba(255, 255, 255, 0) 78%
+      );
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* 柔和焦散微光與淡化玻璃邊緣（Subtle Refraction & Rim） */
+    .bubble-node::after {
+      content: '';
+      position: absolute;
+      inset: 1px;
+      border-radius: 9999px;
+      background:
+        radial-gradient(circle at 68% 86%, var(--orb-caustic, rgba(255, 255, 255, 0.22)) 0%, transparent 48%),
+        radial-gradient(circle at 24% 18%, rgba(255, 255, 255, 0.1) 0%, transparent 34%),
+        radial-gradient(circle at 50% 50%, transparent 64%, rgba(255, 255, 255, 0.05) 88%, rgba(255, 255, 255, 0.16) 100%);
+      box-shadow: inset 0 -8px 14px -4px var(--orb-caustic, rgba(255, 255, 255, 0.14));
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .bubble-node:hover {
+      box-shadow: var(--shadow-circle-hover);
+      filter: brightness(1.08);
+      z-index: 25 !important;
+    }
+
+    .bubble-node:active {
+      cursor: grabbing;
+    }
+
+    /* 新封存膠囊進場星光脈衝 */
+    @keyframes capsuleArrivalPulse {
+      0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.85), var(--shadow-circle); }
+      70% { box-shadow: 0 0 0 26px rgba(251, 191, 36, 0), var(--shadow-circle); }
+      100% { box-shadow: var(--shadow-circle); }
+    }
+    .bubble-new-pulse {
+      animation: capsuleArrivalPulse 1.8s ease-out 2;
+    }
+
+    /* 搜尋篩選：高亮與淡化狀態 */
+    .bubble-dimmed {
+      opacity: 0.18 !important;
+      filter: grayscale(75%) blur(0.6px);
+    }
+    .bubble-highlighted {
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.65), var(--shadow-circle-hover);
+      filter: brightness(1.1);
+      z-index: 24 !important;
+    }
+
+    /* 圓形內部文字排版（封存於水晶球核心內部，保持高對比清晰易讀） */
+    .bubble-content {
+      position: relative;
+      z-index: 2;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+      line-height: 1.4;
+      font-weight: 500;
+      letter-spacing: 0.015em;
+      text-shadow: 0 1px 4px rgba(2, 6, 23, 0.78), 0 0 12px rgba(2, 6, 23, 0.45);
+    }
+
+    .bubble-meta {
+      position: relative;
+      z-index: 2;
+      margin-top: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      max-width: 86%;
+      text-shadow: 0 1px 3px rgba(2, 6, 23, 0.8);
+    }
+
+    /* 自訂捲軸（燈箱內長文使用） */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 9999px;
+    }
+
+    /* 燈箱進場動畫 */
+    @keyframes modalPopIn {
+      from {
+        opacity: 0;
+        transform: scale(0.94) translateY(12px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+    .animate-modal-in {
+      animation: modalPopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 網站說明彈窗專用：後方物件毛玻璃模糊遮罩 */
+    .frosted-backdrop {
+      background: rgba(6, 9, 19, 0.42);
+      backdrop-filter: blur(14px) saturate(115%);
+      -webkit-backdrop-filter: blur(14px) saturate(115%);
+    }
+
+    /* 網站說明彈窗卡片：#21222c 半透明毛玻璃質感 */
+    .intro-glass-card {
+      background-color: rgba(33, 34, 44, 0.78);
+      backdrop-filter: blur(20px) saturate(125%);
+      -webkit-backdrop-filter: blur(20px) saturate(125%);
+    }
+
+    /* 視窗高度過小（如手機橫向或矮視窗）時自動隱藏說明彈窗附圖 */
+    @media (max-height: 480px) {
+      #intro-modal-img-col {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <!-- 星夜氛圍背景層 -->
+  <canvas id="starfield-canvas" aria-hidden="true"></canvas>
+  <div class="nebula-glow w-[420px] h-[420px] bg-indigo-600/30 -top-24 -left-24"></div>
+  <div class="nebula-glow w-[380px] h-[380px] bg-amber-500/15 top-1/3 -right-24"></div>
+  <div class="nebula-glow w-[460px] h-[320px] bg-teal-600/20 -bottom-24 left-1/3"></div>
+
+  <!-- 背景置中主視覺圖片 -->
+  <div
+    aria-hidden="true"
+    class="fixed inset-0 z-[3] flex items-center justify-center pointer-events-none select-none overflow-hidden"
+  >
+    <img
+      src="img/BG_Big.png"
+      alt=""
+      onerror="this.style.display='none';"
+      class="max-w-full max-h-full object-contain"
+    />
+  </div>
+
+  <!-- ========================================================================
+       1. 物理碰撞圓形互動舞台層
+       ======================================================================== -->
+  <main id="bubbles-layer" aria-label="露軍時光膠囊圓形動態牆"></main>
+
+  <!-- ========================================================================
+       2. 頂部懸浮標題 Banner 與功能控制列
+       ======================================================================== -->
+  <header class="fixed top-0 left-0 right-0 z-30 pointer-events-none p-3 sm:p-5 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2.5 sm:gap-3">
+
+    <!-- 左側 Banner：點擊可開啟網站說明彈窗 -->
+    <div
+      id="banner-trigger"
+      role="button"
+      tabindex="0"
+      title="點擊查看活動與網站說明"
+      class="glass-panel pointer-events-auto cursor-pointer rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center gap-3 hover:border-amber-400/45 hover:bg-slate-900/80 transition active:scale-[0.98]"
+    >
+      <img
+        src="img/LOGO.svg"
+        alt="露軍時光膠囊 LOGO"
+        onerror="this.onerror=null; this.src='https://placehold.co/36x36/0f172a/fbbf24?text=LOGO';"
+        class="w-9 h-9 rounded-xl object-contain shrink-0"
+      />
+      <div class="flex items-center gap-2.5">
+        <h1 class="text-base sm:text-lg font-bold tracking-wide text-slate-50 leading-tight">
+          露軍時光膠囊
+        </h1>
+        <span class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-800/90 text-slate-300 border border-slate-700/70">
+          <span id="header-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+          已封存 <strong id="total-count" class="text-amber-300 font-semibold">0</strong> 則
+        </span>
+      </div>
+      <i data-lucide="info" class="w-4 h-4 text-slate-400 ml-0.5 shrink-0"></i>
+    </div>
+
+    <!-- 右側功能操作區 -->
+    <div class="glass-panel pointer-events-auto rounded-2xl p-1.5 sm:p-2 flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-full">
+
+      <!-- 我要投稿外部表單連結按鈕 -->
+      <a
+        href="https://docs.google.com/forms/d/e/1FAIpQLSeNOpd2gMcqRBBHfBoO3WkKoXbhdiaPF_n5DAQIM8ZRXGLcHQ/viewform?usp=dialog"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-sky-500/25 to-indigo-500/25 hover:from-sky-500/40 hover:to-indigo-500/40 text-sky-200 border border-sky-400/35 shadow-sm transition active:scale-95"
+      >
+        <i data-lucide="pen-line" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300"></i>
+        <span>我要投稿</span>
+      </a>
+
+      <!-- 從第一則閱讀按鈕 -->
+      <button
+        id="read-first-btn"
+        type="button"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold bg-gradient-to-r from-amber-500/25 to-orange-500/25 hover:from-amber-500/40 hover:to-orange-500/40 text-amber-200 border border-amber-400/35 shadow-sm transition active:scale-95"
+      >
+        <i data-lucide="book-open" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300"></i>
+        <span>從第一則閱讀</span>
+      </button>
+
+      <!-- 即時關鍵字搜尋框 -->
+      <div class="relative flex items-center">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
+        <input
+          id="search-input"
+          type="text"
+          placeholder="搜尋膠囊或署名..."
+          aria-label="搜尋膠囊或署名"
+          class="w-32 sm:w-44 md:w-52 pl-8 pr-7 py-1.5 sm:py-2 rounded-xl bg-slate-900/75 border border-slate-700/70 text-xs sm:text-sm text-slate-100 placeholder-slate-400 focus:outline-none focus:border-amber-400/60 transition"
+        />
+        <button
+          id="clear-search-btn"
+          type="button"
+          aria-label="清除搜尋"
+          class="hidden absolute right-2 p-0.5 rounded-full text-slate-400 hover:text-slate-200"
+        >
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- 輕晃堆疊按鈕 -->
+      <button
+        id="shake-btn"
+        type="button"
+        title="輕晃時光膠囊堆疊"
+        aria-label="輕晃時光膠囊堆疊"
+        class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700/70 transition active:scale-95"
+      >
+        <i data-lucide="waves" class="w-4 h-4 text-teal-300"></i>
+      </button>
+
+      <!-- 手動立即同步按鈕 -->
+      <button
+        id="refresh-btn"
+        type="button"
+        title="立即重新同步試算表"
+        aria-label="立即重新同步試算表"
+        class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700/70 transition active:scale-95"
+      >
+        <i id="refresh-icon" data-lucide="refresh-cw" class="w-4 h-4 text-slate-300"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       3. 底部微光提示 Toast、50 則分頁切換器與自動同步狀態列
+       ======================================================================== -->
+  <div class="fixed bottom-3 left-0 right-0 z-20 pointer-events-none px-4 flex flex-col items-center gap-2">
+    <!-- 輕量操作回饋通知 -->
+    <div
+      id="toast-box"
+      role="status"
+      aria-live="polite"
+      class="glass-panel px-4 py-2 rounded-full flex items-center gap-2 text-xs sm:text-sm text-slate-100 opacity-0 translate-y-3 transition-all duration-300"
+    >
+      <i id="toast-icon" data-lucide="sparkles" class="w-4 h-4 text-amber-300 shrink-0"></i>
+      <span id="toast-message">正在載入時光膠囊...</span>
+    </div>
+
+    <!-- 50 則批次切換控制列（僅在總數超過 50 則時顯示，未滿 50 則自動隱藏） -->
+    <nav
+      id="pagination-bar"
+      aria-label="時光膠囊分頁切換"
+      class="glass-panel pointer-events-auto hidden items-center gap-1.5 sm:gap-2 px-2 py-1.5 rounded-full shadow-lg"
+    >
+      <button
+        id="prev-page-btn"
+        type="button"
+        aria-label="切換至上一批 50 則膠囊"
+        class="inline-flex items-center gap-1 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full text-xs font-semibold bg-slate-800/85 hover:bg-slate-700/90 text-slate-100 border border-slate-700/70 transition active:scale-95 disabled:opacity-35 disabled:pointer-events-none"
+      >
+        <i data-lucide="chevron-left" class="w-3.5 h-3.5 text-amber-300"></i>
+        <span>上 50 則</span>
+      </button>
+
+      <span
+        id="page-range-label"
+        class="px-2 text-[11px] sm:text-xs font-medium text-slate-200 tracking-wide whitespace-nowrap"
+      >
+        第 1–50 則 / 共 50 則
+      </span>
+
+      <button
+        id="next-page-btn"
+        type="button"
+        aria-label="切換至下一批 50 則膠囊"
+        class="inline-flex items-center gap-1 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-full text-xs font-semibold bg-slate-800/85 hover:bg-slate-700/90 text-slate-100 border border-slate-700/70 transition active:scale-95 disabled:opacity-35 disabled:pointer-events-none"
+      >
+        <span>下 50 則</span>
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-amber-300"></i>
+      </button>
+    </nav>
+
+    <!-- 底部同步狀態指示膠囊 -->
+    <div class="glass-panel px-3 py-1 rounded-full flex items-center gap-2 text-[11px] text-slate-400">
+      <span id="footer-sync-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+      <span id="footer-sync-text">每 30 秒自動更新</span>
+      <span id="footer-scale-badge" class="hidden text-amber-300/90 font-medium"></span>
+      <span class="text-slate-600">|</span>
+      <span>拖曳拋擲・點擊時光膠囊閱讀全文</span>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       4-1. 單則時光膠囊完整內容燈箱（Detail Modal）
+       ======================================================================== -->
+  <div
+    id="detail-modal"
+    class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-author"
+  >
+    <div class="modal-surface animate-modal-in w-full max-w-lg rounded-3xl overflow-hidden relative text-slate-100">
+      <!-- 頂部寶石色光條 -->
+      <div id="modal-color-bar" class="h-1.5 w-full bg-amber-400"></div>
+
+      <div class="p-6 sm:p-8">
+        <!-- 署名與日期頁首 -->
+        <div class="flex items-center justify-between gap-3 mb-5">
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              id="modal-avatar"
+              class="w-11 h-11 rounded-full border flex items-center justify-center font-bold text-base shrink-0 shadow-inner"
+            >
+              露
+            </div>
+            <div class="min-w-0">
+              <h2 id="modal-author" class="text-base sm:text-lg font-bold text-slate-50 truncate">
+                露軍夥伴
+              </h2>
+              <p id="modal-date" class="text-xs text-slate-400 mt-0.5">
+                2026/12/XX
+              </p>
+            </div>
+          </div>
+
+          <button
+            id="close-detail-btn"
+            type="button"
+            aria-label="關閉閱讀視窗"
+            class="p-2 rounded-full text-slate-400 hover:text-slate-100 hover:bg-slate-800/80 transition shrink-0"
+          >
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- 完整膠囊內文（支援長文捲動） -->
+        <div class="max-h-[54vh] overflow-y-auto custom-scrollbar pr-1">
+          <p
+            id="modal-content"
+            class="text-sm sm:text-base leading-relaxed text-slate-100 whitespace-pre-wrap break-words"
+          ></p>
+        </div>
+
+        <!-- 底部上下則切換列 -->
+        <div class="mt-6 pt-4 border-t border-slate-800/90 flex items-center justify-between gap-2">
+          <button
+            id="prev-msg-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700/70 transition active:scale-95"
+          >
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            <span>上一則</span>
+          </button>
+
+          <span id="modal-index-indicator" class="text-xs font-medium text-slate-400">
+            第 1 / 1 則
+          </span>
+
+          <button
+            id="next-msg-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700/70 transition active:scale-95"
+          >
+            <span>下一則</span>
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       4-2. 網站說明訊息彈窗（#21222c 半透明毛玻璃黑底白字 + 右側等比縮放插圖）
+       ======================================================================== -->
+  <div
+    id="intro-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-4 overflow-y-auto frosted-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="intro-modal-title"
+  >
+    <div
+      id="intro-modal-card"
+      class="intro-glass-card text-white animate-modal-in w-full md:w-auto max-w-[94vw] max-h-[88dvh] overflow-y-auto custom-scrollbar rounded-3xl relative shadow-2xl border border-white/15 flex flex-col md:flex-row md:items-start"
+    >
+      <!-- 左側：黑底白字說明內容區（高度純粹由文字內容決定，不被右側圖片撐開） -->
+      <div
+        id="intro-modal-content-col"
+        class="w-full md:w-[380px] lg:w-[460px] shrink-0 p-4 sm:p-8 flex flex-col justify-between"
+      >
+        <div>
+          <!-- 彈窗頁首 -->
+          <div class="flex items-center justify-between gap-2 mb-3.5 sm:mb-5">
+            <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <img
+                src="img/LOGO.svg"
+                alt="露軍時光膠囊 LOGO"
+                onerror="this.onerror=null; this.src='https://placehold.co/40x40/21222c/fbbf24?text=LOGO';"
+                class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-contain bg-white/5 border border-white/10 p-1 shrink-0"
+              />
+              <div class="min-w-0">
+                <h2 id="intro-modal-title" class="text-base sm:text-xl font-bold text-white leading-tight">
+                  歡迎來到「露軍時光膠囊」
+                </h2>
+              </div>
+            </div>
+
+            <button
+              id="close-intro-btn"
+              type="button"
+              aria-label="關閉網站說明"
+              class="p-1.5 sm:p-2 rounded-full text-slate-400 hover:text-white hover:bg-white/10 transition shrink-0"
+            >
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <!-- 網站說明內容區塊（黑底白字） -->
+          <div class="space-y-4 text-[13.5px] sm:text-[15px] leading-relaxed text-slate-100">
+            <p class="whitespace-pre-line">各位露軍，我們的長官露恰暫時進入了冬眠，露恰周年企劃組也會暫時停止活動。
+在此之前，周年企劃組想要發起一個募集活動，請各位在長官冬眠期間寫下想要對露恰說的話，
+不管是想要對露恰的想念之詞；或者是想要對露恰嚶嚶嚶的，這些訊息將封入時光膠囊，
+我們期待等到長官歸來那一天，有機會與她一起解除這些思念的封印。
+
+露軍周年企劃組 2026/12/14</p>
+          </div>
+        </div>
+
+        <!-- 底部操作按鈕列 -->
+        <div class="mt-4 pt-3.5 sm:mt-6 sm:pt-4 border-t border-white/10 grid grid-cols-2 gap-2.5 sm:gap-3">
+          <button
+            id="confirm-intro-btn"
+            type="button"
+            class="w-full py-2.5 sm:py-3 px-3 rounded-2xl bg-white hover:bg-slate-200 text-[#171c29] font-bold text-sm sm:text-[15px] inline-flex items-center justify-center gap-1.5 transition active:scale-[0.99] shadow-md"
+          >
+            <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
+            <span>閱讀時光膠囊</span>
+          </button>
+
+          <a
+            href="https://docs.google.com/forms/d/e/1FAIpQLSeNOpd2gMcqRBBHfBoO3WkKoXbhdiaPF_n5DAQIM8ZRXGLcHQ/viewform?usp=dialog"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="w-full py-2.5 sm:py-3 px-3 rounded-2xl bg-sky-500/25 hover:bg-sky-500/40 text-sky-100 border border-sky-400/40 font-bold text-sm sm:text-[15px] inline-flex items-center justify-center gap-1.5 transition active:scale-[0.99] shadow-md"
+          >
+            <i data-lucide="pen-line" class="w-4 h-4 text-sky-300 shrink-0"></i>
+            <span>我要投稿</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- 右側：等比縮放插圖（解析度過小時自動隱藏，桌面版同步至與左側文字區塊同高） -->
+      <div
+        id="intro-modal-img-col"
+        class="hidden md:flex md:w-[380px] md:h-[380px] bg-white/[0.03] border-l border-white/10 items-center justify-center overflow-hidden shrink-0"
+      >
+        <img
+          id="intro-modal-bg-img"
+          src="img/BG.png"
+          alt="露軍時光膠囊插圖"
+          onerror="this.onerror=null; this.src='https://placehold.co/400x400/21222c/94a3b8?text=BG.png';"
+          class="block w-full h-full object-contain"
+        />
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       5. 核心 JavaScript 引擎（固定設定、CSV 解析器、Matter.js 純重力堆疊）
+       ======================================================================== -->
+  <script>
+    /**
+     * ========================================================================
+     * 固定系統設定（寫死標題、Google 試算表 CSV 端點與 30 秒自動更新）
+     * ========================================================================
+     */
+    const CONFIG = {
+      wallTitle: '露軍時光膠囊',
+      csvUrl: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSBdFVNWlLt5hbMjRoL23dwqZBh7ShRsCagNcrhA5p0SKTEJvrSXzb5ODbkS2LMsNXCG_Lfu4KoNcWc/pub?gid=2045564251&single=true&output=csv',
+      refreshIntervalMs: 30000, // 每 30 秒自動更新
+
+      // 單一畫面最大顯示膠囊數量（超過時啟用 50 則分頁切換）
+      pageSize: 50,
+
+      // 圓球內文最大預覽字數
+      maxPreviewChars: 20,
+
+      // 圓形基礎尺寸範圍（像素）與自動縮放安全下限
+      minBaseRadius: 62,
+      maxBaseRadius: 86,
+      minScaledRadius: 24,
+      targetAreaFillRatio: 0.62, // 圓球總面積佔可用畫面的目標上限比例
+
+      // 星夜微光水晶球色票（溫潤通透球心 + 柔和邊緣與淡焦散）
+      jewelPalette: [
+        {
+          bg: 'radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.34) 0%, rgba(14, 116, 144, 0.46) 58%, rgba(8, 47, 73, 0.72) 100%)',
+          border: 'rgba(125, 211, 252, 0.38)',
+          text: '#F0F9FF',
+          glow: 'rgba(56, 189, 248, 0.24)',
+          caustic: 'rgba(125, 211, 252, 0.28)',
+          accent: '#38BDF8'
+        },
+        {
+          bg: 'radial-gradient(circle at 35% 30%, rgba(251, 191, 36, 0.34) 0%, rgba(180, 83, 9, 0.44) 58%, rgba(69, 26, 3, 0.72) 100%)',
+          border: 'rgba(253, 224, 71, 0.38)',
+          text: '#FFFBEB',
+          glow: 'rgba(251, 191, 36, 0.24)',
+          caustic: 'rgba(253, 224, 71, 0.28)',
+          accent: '#FBBF24'
+        },
+        {
+          bg: 'radial-gradient(circle at 35% 30%, rgba(192, 132, 252, 0.34) 0%, rgba(107, 33, 168, 0.46) 58%, rgba(46, 16, 101, 0.74) 100%)',
+          border: 'rgba(216, 180, 254, 0.38)',
+          text: '#FAF5FF',
+          glow: 'rgba(192, 132, 252, 0.24)',
+          caustic: 'rgba(216, 180, 254, 0.28)',
+          accent: '#C084FC'
+        },
+        {
+          bg: 'radial-gradient(circle at 35% 30%, rgba(45, 212, 191, 0.34) 0%, rgba(15, 118, 110, 0.46) 58%, rgba(4, 47, 46, 0.72) 100%)',
+          border: 'rgba(94, 234, 212, 0.38)',
+          text: '#F0FDFA',
+          glow: 'rgba(45, 212, 191, 0.24)',
+          caustic: 'rgba(94, 234, 212, 0.28)',
+          accent: '#2DD4BF'
+        },
+        {
+          bg: 'radial-gradient(circle at 35% 30%, rgba(251, 113, 133, 0.34) 0%, rgba(159, 18, 57, 0.46) 58%, rgba(76, 5, 25, 0.74) 100%)',
+          border: 'rgba(253, 164, 175, 0.38)',
+          text: '#FFF1F2',
+          glow: 'rgba(251, 113, 133, 0.24)',
+          caustic: 'rgba(253, 164, 175, 0.28)',
+          accent: '#FB7185'
+        },
+        {
+          bg: 'radial-gradient(circle at 35% 30%, rgba(129, 140, 248, 0.36) 0%, rgba(55, 48, 163, 0.48) 58%, rgba(30, 27, 75, 0.75) 100%)',
+          border: 'rgba(165, 180, 252, 0.38)',
+          text: '#EEF2FF',
+          glow: 'rgba(129, 140, 248, 0.24)',
+          caustic: 'rgba(165, 180, 252, 0.28)',
+          accent: '#818CF8'
+        }
+      ]
+    };
+
+    const STATE = {
+      entries: [],              // 試算表完整時光膠囊資料
+      entryIdsSet: new Set(),   // 用於 30 秒輪詢時比對新舊膠囊，確保既有堆疊不被打亂
+      searchQuery: '',          // 搜尋關鍵字
+      activeModalIndex: -1,     // 目前燈箱開啟的全域膠囊索引
+      autoSyncTimer: null,      // 30 秒定時輪詢計時器
+      globalScale: 1,           // 依當前分頁圓球總數與畫面大小動態計算的縮放比例
+      currentPage: 0            // 目前顯示的分頁索引（0-based，每頁 50 則）
+    };
+
+    // 當試算表暫時無法連線或尚無資料時的備援範例時光膠囊
+    const FALLBACK_ENTRIES = [
+      {
+        id: 'fallback-1',
+        date: '20XX/XX/XX',
+        author: '露軍企劃組',
+        content: '還沒有人投稿 QQ'
+      }
+    ];
+
+    // Matter.js 模組別名與物理舞台狀態
+    const { Engine, Runner, Bodies, Body, Composite, Mouse, MouseConstraint, Events, Sleeping } = Matter;
+    let engine = null;
+    let runner = null;
+    let bubbleItems = [];
+    let boundaries = [];
+    let toastTimeoutId = null;
+
+    /**
+     * ========================================================================
+     * 0. 通用工具與狀態提示
+     * ========================================================================
+     */
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, iconName = 'sparkles') {
+      const toastBox = document.getElementById('toast-box');
+      const toastMsg = document.getElementById('toast-message');
+      const toastIcon = document.getElementById('toast-icon');
+      if (!toastBox || !toastMsg) return;
+
+      toastMsg.textContent = message;
+      if (toastIcon && window.lucide) {
+        toastIcon.setAttribute('data-lucide', iconName);
+        lucide.createIcons();
+      }
+
+      toastBox.classList.remove('opacity-0', 'translate-y-3');
+      toastBox.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeoutId) clearTimeout(toastTimeoutId);
+      toastTimeoutId = setTimeout(() => {
+        toastBox.classList.remove('opacity-100', 'translate-y-0');
+        toastBox.classList.add('opacity-0', 'translate-y-3');
+      }, 3200);
+    }
+
+    function updateSyncStatusIndicator(status, labelText) {
+      const headerDot = document.getElementById('header-sync-dot');
+      const footerDot = document.getElementById('footer-sync-dot');
+      const footerText = document.getElementById('footer-sync-text');
+      const refreshIcon = document.getElementById('refresh-icon');
+
+      const dotClassMap = {
+        syncing: 'bg-amber-400 animate-ping',
+        ok: 'bg-emerald-400',
+        error: 'bg-rose-400'
+      };
+      const nextDotStyle = dotClassMap[status] || 'bg-amber-400';
+
+      if (headerDot) headerDot.className = `w-1.5 h-1.5 rounded-full ${nextDotStyle}`;
+      if (footerDot) footerDot.className = `w-1.5 h-1.5 rounded-full ${nextDotStyle}`;
+      if (footerText && labelText) footerText.textContent = labelText;
+
+      if (refreshIcon) {
+        if (status === 'syncing') {
+          refreshIcon.classList.add('animate-spin');
+        } else {
+          refreshIcon.classList.remove('animate-spin');
+        }
+      }
+    }
+
+    /**
+     * ========================================================================
+     * 1. 星夜微光背景畫布（Twinkling Starfield）
+     * ========================================================================
+     */
+    function initStarfieldBackground() {
+      const canvas = document.getElementById('starfield-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let width = 0;
+      let height = 0;
+      let stars = [];
+
+      function resizeCanvas() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        const count = Math.min(160, Math.floor((width * height) / 9000));
+        stars = Array.from({ length: count }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 0.6 + Math.random() * 1.6,
+          alpha: 0.25 + Math.random() * 0.75,
+          speed: 0.008 + Math.random() * 0.02,
+          phase: Math.random() * Math.PI * 2
+        }));
+      }
+
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      function renderStars() {
+        ctx.clearRect(0, 0, width, height);
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          s.phase += s.speed;
+          const twinkle = s.alpha * (0.55 + 0.45 * Math.sin(s.phase));
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(226, 232, 240, ${twinkle.toFixed(3)})`;
+          ctx.fill();
+        }
+        requestAnimationFrame(renderStars);
+      }
+
+      renderStars();
+    }
+
+    /**
+     * ========================================================================
+     * 2. Google 試算表 CSV 解析與 30 秒定時同步（第1欄日期、第2欄署名、第3欄內文）
+     * ========================================================================
+     */
+    function parseCSV(csvText) {
+      const rows = [];
+      let currentRow = [];
+      let currentVal = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < csvText.length; i++) {
+        const ch = csvText[i];
+        const nextCh = csvText[i + 1];
+
+        if (inQuotes) {
+          if (ch === '"' && nextCh === '"') {
+            currentVal += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            currentVal += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            currentRow.push(currentVal);
+            currentVal = '';
+          } else if (ch === '\r' && nextCh === '\n') {
+            currentRow.push(currentVal);
+            rows.push(currentRow);
+            currentRow = [];
+            currentVal = '';
+            i++;
+          } else if (ch === '\n' || ch === '\r') {
+            currentRow.push(currentVal);
+            rows.push(currentRow);
+            currentRow = [];
+            currentVal = '';
+          } else {
+            currentVal += ch;
+          }
+        }
+      }
+
+      if (currentVal.length > 0 || currentRow.length > 0) {
+        currentRow.push(currentVal);
+        rows.push(currentRow);
+      }
+
+      return rows;
+    }
+
+    async function fetchGoogleSheetCsv() {
+      const cacheBustUrl = `${CONFIG.csvUrl}&_t=${Date.now()}`;
+      const response = await fetch(cacheBustUrl, { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const csvText = await response.text();
+      const rawRows = parseCSV(csvText);
+      const parsedEntries = [];
+
+      rawRows.forEach((cols, rowIndex) => {
+        if (!cols || cols.length < 3) return;
+        const dateStr = (cols[0] || '').trim();
+        const authorStr = (cols[1] || '').trim();
+        const contentStr = (cols[2] || '').trim();
+
+        // 略過標題列與空內文列
+        if (
+          rowIndex === 0 &&
+          /^(時間|日期|timestamp|date|暱稱|署名|留言|內容)/i.test(dateStr + authorStr + contentStr)
+        ) {
+          return;
+        }
+        if (!contentStr) return;
+
+        const safeAuthor = authorStr || '匿名露軍';
+        const safeDate = dateStr || '2026/12/XX';
+        const uniqueId = `entry-${rowIndex}-${safeDate}-${safeAuthor}-${contentStr.slice(0, 24)}`;
+
+        parsedEntries.push({
+          id: uniqueId,
+          date: safeDate,
+          author: safeAuthor,
+          content: contentStr
+        });
+      });
+
+      return parsedEntries;
+    }
+
+    async function syncGoogleSheetData(isManual = false) {
+      try {
+        updateSyncStatusIndicator('syncing', '正在同步時光膠囊...');
+        const fetchedEntries = await fetchGoogleSheetCsv();
+
+        if (STATE.entries.length === 0) {
+          const initialList = fetchedEntries.length > 0 ? fetchedEntries : FALLBACK_ENTRIES;
+          renderInitialBubbles(initialList);
+          if (isManual) {
+            showToast(`已載入 ${initialList.length} 則時光膠囊`, 'sparkles');
+          }
+        } else {
+          const newlyAdded = fetchedEntries.filter((item) => !STATE.entryIdsSet.has(item.id));
+          if (newlyAdded.length > 0) {
+            appendNewBubblesOnly(newlyAdded);
+          } else if (isManual) {
+            showToast('目前已是最新時光膠囊！', 'check-circle-2');
+          }
+        }
+
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+        updateSyncStatusIndicator('ok', `已同步 (${timeStr})・每 30 秒更新`);
+      } catch (err) {
+        console.error('[露軍時光膠囊] 讀取試算表異常:', err);
+        updateSyncStatusIndicator('error', '連線異常，將於 30 秒後重試');
+        if (STATE.entries.length === 0) {
+          renderInitialBubbles(FALLBACK_ENTRIES);
+        }
+        if (isManual) {
+          showToast('試算表同步暫時異常，請稍後再試', 'alert-circle');
+        }
+      }
+    }
+
+    /**
+     * ========================================================================
+     * 3. Matter.js 2D 物理引擎與純重力穩定堆疊系統（無震動、無右下聚集）
+     * ========================================================================
+     */
+    function initPhysicsEngine() {
+      const container = document.getElementById('bubbles-layer');
+
+      engine = Engine.create({
+        enableSleeping: true,      // 堆疊穩定後進入休眠，徹底消除大量圓球微震動
+        positionIterations: 14,
+        velocityIterations: 10,
+        constraintIterations: 4
+      });
+      engine.world.gravity.y = 0.85;
+      engine.world.gravity.x = 0;
+
+      createViewportBoundaries();
+
+      // 滑鼠與觸控拖曳互動約束
+      const mouse = Mouse.create(container);
+      mouse.pixelRatio = 1;
+      const mouseConstraint = MouseConstraint.create(engine, {
+        mouse: mouse,
+        constraint: {
+          stiffness: 0.16,
+          damping: 0.15,
+          render: { visible: false }
+        }
+      });
+
+      // 拖曳時喚醒周遭休眠圓球以產生自然碰撞推開效果
+      Events.on(mouseConstraint, 'startdrag', (event) => {
+        if (event.body) {
+          Sleeping.set(event.body, false);
+          bubbleItems.forEach((item) => {
+            if (item.body) Sleeping.set(item.body, false);
+          });
+        }
+      });
+
+      Composite.add(engine.world, mouseConstraint);
+
+      // 邊界防穿牆保護（保持水平速度、留 2px 接觸容許誤差，避免與靜態牆面相互推擠彈飛）
+      Events.on(engine, 'beforeUpdate', () => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const bottomFloorY = h - 42; // 預留底部狀態列與分頁器空間
+
+        for (let i = 0; i < bubbleItems.length; i++) {
+          const item = bubbleItems[i];
+          const body = item.body;
+          if (!body || body.isSleeping) continue;
+
+          const r = item.currentRadius;
+
+          if (body.position.x < r - 2) {
+            Body.setPosition(body, { x: r, y: body.position.y });
+            if (body.velocity.x < 0) {
+              Body.setVelocity(body, { x: 0, y: body.velocity.y });
+            }
+          } else if (body.position.x > w - r + 2) {
+            Body.setPosition(body, { x: w - r, y: body.position.y });
+            if (body.velocity.x > 0) {
+              Body.setVelocity(body, { x: 0, y: body.velocity.y });
+            }
+          }
+
+          if (body.position.y > bottomFloorY - r + 2) {
+            Body.setPosition(body, { x: body.position.x, y: bottomFloorY - r });
+            if (body.velocity.y > 0) {
+              Body.setVelocity(body, { x: body.velocity.x, y: 0 });
+            }
+          }
+        }
+      });
+
+      runner = Runner.create({ isFixed: true, delta: 1000 / 60 });
+      Runner.run(runner, engine);
+
+      // 60fps DOM 位置同步迴圈
+      function syncDOMWithPhysics() {
+        for (let i = 0; i < bubbleItems.length; i++) {
+          const item = bubbleItems[i];
+          const { x, y } = item.body.position;
+          const r = item.currentRadius;
+          item.el.style.transform = `translate3d(${(x - r).toFixed(2)}px, ${(y - r).toFixed(2)}px, 0)`;
+        }
+        requestAnimationFrame(syncDOMWithPhysics);
+      }
+      requestAnimationFrame(syncDOMWithPhysics);
+    }
+
+    function createViewportBoundaries() {
+      if (!engine) return;
+      if (boundaries.length > 0) {
+        Composite.remove(engine.world, boundaries);
+      }
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const wallThickness = 120;
+      const bottomOffset = 42;
+
+      const wallOptions = {
+        isStatic: true,
+        friction: 0.45,
+        restitution: 0.14,
+        slop: 0.02
+      };
+
+      const ground = Bodies.rectangle(
+        w / 2,
+        h - bottomOffset + wallThickness / 2,
+        w + wallThickness * 2,
+        wallThickness,
+        wallOptions
+      );
+      const leftWall = Bodies.rectangle(
+        -wallThickness / 2,
+        h / 2,
+        wallThickness,
+        h * 4,
+        wallOptions
+      );
+      const rightWall = Bodies.rectangle(
+        w + wallThickness / 2,
+        h / 2,
+        wallThickness,
+        h * 4,
+        wallOptions
+      );
+
+      boundaries = [ground, leftWall, rightWall];
+      Composite.add(engine.world, boundaries);
+    }
+
+    /**
+     * ========================================================================
+     * 4. 20 字預覽限制、容量自動縮放與 50 則分頁顯示機制
+     * ========================================================================
+     */
+    function formatBubblePreviewText(rawText) {
+      const normalized = String(rawText ?? '').replace(/\s+/g, ' ').trim();
+      const chars = Array.from(normalized);
+      if (chars.length <= CONFIG.maxPreviewChars) {
+        return normalized;
+      }
+      return chars.slice(0, CONFIG.maxPreviewChars).join('') + '…';
+    }
+
+    function formatBubbleDate(rawDate) {
+      const str = String(rawDate ?? '').trim();
+      if (!str) return '';
+
+      // 擷取常見的 YYYY/MM/DD、YYYY-MM-DD、YYYY.MM.DD 或 YYYY年M月D日
+      const ymdMatch = str.match(/^(\d{4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2}|\d{4}年\d{1,2}月\d{1,2}日)/);
+      if (ymdMatch) {
+        return ymdMatch[1];
+      }
+
+      // 備援：以空白分隔日期與時間（例如 "12/9/2026 下午 10:43:15"），僅取日期部分
+      return str.split(/\s+/)[0];
+    }
+
+    function computeBaseRadius(contentText) {
+      const len = Array.from(String(contentText ?? '')).length;
+      const ratio = Math.min(1, Math.max(0, (len - 8) / 70));
+      return Math.round(CONFIG.minBaseRadius + ratio * (CONFIG.maxBaseRadius - CONFIG.minBaseRadius));
+    }
+
+    function computeOptimalGlobalScale(baseRadiiList) {
+      if (!baseRadiiList || baseRadiiList.length === 0) return 1;
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const usableWidth = Math.max(260, w - 24);
+      const usableHeight = Math.max(260, h - 150); // 扣除頂部控制列與底部狀態列
+      const usableArea = usableWidth * usableHeight;
+
+      let totalBaseCircleArea = 0;
+      for (let i = 0; i < baseRadiiList.length; i++) {
+        const r = baseRadiiList[i];
+        totalBaseCircleArea += Math.PI * r * r;
+      }
+
+      const maxAllowedArea = usableArea * CONFIG.targetAreaFillRatio;
+      let scale = 1;
+      if (totalBaseCircleArea > maxAllowedArea) {
+        scale = Math.sqrt(maxAllowedArea / totalBaseCircleArea);
+      }
+
+      // 確保縮放後最小半徑仍可清楚閱讀
+      const minBase = Math.min(...baseRadiiList);
+      const minAllowedScale = CONFIG.minScaledRadius / Math.max(1, minBase);
+      return Math.min(1, Math.max(minAllowedScale, scale));
+    }
+
+    function applyTypographyForRadius(el, radius) {
+      const contentEl = el.querySelector('.bubble-content');
+      const metaEl = el.querySelector('.bubble-meta');
+      if (!contentEl) return;
+
+      if (radius < 34) {
+        el.style.padding = '6px 8px';
+        contentEl.style.fontSize = '10px';
+        contentEl.style.webkitLineClamp = '2';
+        if (metaEl) metaEl.style.display = 'none';
+      } else if (radius < 48) {
+        el.style.padding = '9px 11px';
+        contentEl.style.fontSize = '11px';
+        contentEl.style.webkitLineClamp = '3';
+        if (metaEl) {
+          metaEl.style.display = 'flex';
+          metaEl.style.fontSize = '9px';
+        }
+      } else {
+        el.style.padding = '14px 16px';
+        contentEl.style.fontSize = radius >= 74 ? '13.5px' : '12px';
+        contentEl.style.webkitLineClamp = '3';
+        if (metaEl) {
+          metaEl.style.display = 'flex';
+          metaEl.style.fontSize = '10.5px';
+        }
+      }
+    }
+
+    function updateScaleBadgeUI() {
+      const badge = document.getElementById('footer-scale-badge');
+      if (!badge) return;
+      if (STATE.globalScale < 0.98) {
+        badge.textContent = `・自動縮放 ${Math.round(STATE.globalScale * 100)}%`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function applyGlobalScaleToAllBubbles(nextScale) {
+      if (bubbleItems.length === 0) {
+        STATE.globalScale = nextScale;
+        updateScaleBadgeUI();
+        return;
+      }
+
+      const prevScale = STATE.globalScale;
+      if (Math.abs(nextScale - prevScale) < 0.015) return;
+
+      STATE.globalScale = nextScale;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const bottomFloorY = h - 42;
+
+      bubbleItems.forEach((item) => {
+        const targetRadius = Math.max(CONFIG.minScaledRadius, Math.round(item.baseRadius * nextScale));
+        const bodyScaleRatio = targetRadius / item.currentRadius;
+
+        if (Math.abs(bodyScaleRatio - 1) > 0.005) {
+          Body.scale(item.body, bodyScaleRatio, bodyScaleRatio);
+          item.currentRadius = targetRadius;
+        }
+
+        const diameter = targetRadius * 2;
+        item.el.style.width = `${diameter}px`;
+        item.el.style.height = `${diameter}px`;
+        applyTypographyForRadius(item.el, targetRadius);
+
+        // 確保縮放後圓球不超出邊界
+        const clampedX = Math.min(w - targetRadius, Math.max(targetRadius, item.body.position.x));
+        const clampedY = Math.min(bottomFloorY - targetRadius, item.body.position.y);
+        Body.setPosition(item.body, { x: clampedX, y: clampedY });
+        Sleeping.set(item.body, false);
+      });
+
+      updateScaleBadgeUI();
+    }
+
+    function clearStageBubbles() {
+      const container = document.getElementById('bubbles-layer');
+      bubbleItems.forEach((item) => {
+        if (item.body && engine) {
+          Composite.remove(engine.world, item.body);
+        }
+        if (item.el && item.el.parentNode) {
+          item.el.parentNode.removeChild(item.el);
+        }
+      });
+      bubbleItems = [];
+      if (container) container.innerHTML = '';
+    }
+
+    function createBubbleItem(entry, globalIndex, spawnOptions = {}) {
+      const container = document.getElementById('bubbles-layer');
+      const palette = CONFIG.jewelPalette[globalIndex % CONFIG.jewelPalette.length];
+
+      const baseRadius = computeBaseRadius(entry.content);
+      const scale = spawnOptions.scale ?? STATE.globalScale;
+      const radius = Math.max(CONFIG.minScaledRadius, Math.round(baseRadius * scale));
+      const diameter = radius * 2;
+
+      const w = window.innerWidth;
+      const minX = radius + 16;
+      const maxX = Math.max(minX + 10, w - radius - 16);
+      const spawnX = spawnOptions.x ?? (minX + Math.random() * (maxX - minX));
+      const spawnY = spawnOptions.y ?? (-radius - 40 - Math.random() * 240);
+
+      // 建立 Matter.js 圓形物理剛體（低回彈 + 適度阻尼，穩定堆疊不抖動）
+      const body = Bodies.circle(spawnX, spawnY, radius, {
+        restitution: 0.16,
+        friction: 0.25,
+        frictionStatic: 0.6,
+        frictionAir: 0.025,
+        density: 0.002,
+        slop: 0.02,
+        sleepThreshold: 45
+      });
+
+      // 建立 DOM 水晶球節點（內文限制最多 20 字）
+      const el = document.createElement('div');
+      el.className = 'bubble-node' + (spawnOptions.isNew ? ' bubble-new-pulse' : '');
+      el.style.width = `${diameter}px`;
+      el.style.height = `${diameter}px`;
+      el.style.background = palette.bg;
+      el.style.border = `1px solid ${palette.border}`;
+      el.style.color = palette.text;
+      el.style.setProperty('--orb-glow', palette.glow);
+      el.style.setProperty('--orb-caustic', palette.caustic);
+      el.style.transform = `translate3d(${spawnX - radius}px, ${spawnY - radius}px, 0)`;
+
+      const previewText = formatBubblePreviewText(entry.content);
+      const shortDateText = formatBubbleDate(entry.date);
+      el.innerHTML = `
+        <div class="bubble-content">${escapeHtml(previewText)}</div>
+        <div class="bubble-meta">
+          <span class="font-semibold opacity-95 truncate max-w-full">${escapeHtml(entry.author)}</span>
+          <span class="opacity-70 text-[9px] truncate max-w-full">${escapeHtml(shortDateText)}</span>
+        </div>
+      `;
+
+      applyTypographyForRadius(el, radius);
+
+      // 區分「拖曳」與「點擊開啟完整膠囊燈箱」
+      let pointerDownPos = null;
+      el.addEventListener('pointerdown', (e) => {
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+      });
+      el.addEventListener('pointerup', (e) => {
+        if (!pointerDownPos) return;
+        const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        pointerDownPos = null;
+        if (dist < 8) {
+          openDetailModal(globalIndex);
+        }
+      });
+
+      container.appendChild(el);
+      Composite.add(engine.world, body);
+
+      const item = {
+        entry,
+        globalIndex,
+        palette,
+        baseRadius,
+        currentRadius: radius,
+        body,
+        el
+      };
+
+      bubbleItems.push(item);
+      return item;
+    }
+
+    function updateTotalCountUI() {
+      const totalEl = document.getElementById('total-count');
+      if (totalEl) {
+        totalEl.textContent = String(STATE.entries.length);
+      }
+    }
+
+    function updatePaginationUI() {
+      const bar = document.getElementById('pagination-bar');
+      const prevBtn = document.getElementById('prev-page-btn');
+      const nextBtn = document.getElementById('next-page-btn');
+      const rangeLabel = document.getElementById('page-range-label');
+      if (!bar) return;
+
+      const total = STATE.entries.length;
+      // 數量未滿（或等於）50 則時隱藏分頁按鈕
+      if (total <= CONFIG.pageSize) {
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+        return;
+      }
+
+      const totalPages = Math.ceil(total / CONFIG.pageSize);
+      STATE.currentPage = Math.min(Math.max(0, STATE.currentPage), totalPages - 1);
+
+      const startIdx = STATE.currentPage * CONFIG.pageSize;
+      const endIdx = Math.min(total, startIdx + CONFIG.pageSize);
+
+      bar.classList.remove('hidden');
+      bar.classList.add('flex');
+
+      if (rangeLabel) {
+        rangeLabel.textContent = `第 ${startIdx + 1}–${endIdx} 則 / 共 ${total} 則`;
+      }
+      if (prevBtn) {
+        prevBtn.disabled = STATE.currentPage <= 0;
+      }
+      if (nextBtn) {
+        nextBtn.disabled = STATE.currentPage >= totalPages - 1;
+      }
+    }
+
+    function renderCurrentPageBubbles(announceSwitch = false) {
+      clearStageBubbles();
+
+      const total = STATE.entries.length;
+      if (total === 0) {
+        updatePaginationUI();
+        return;
+      }
+
+      const totalPages = Math.max(1, Math.ceil(total / CONFIG.pageSize));
+      STATE.currentPage = Math.min(Math.max(0, STATE.currentPage), totalPages - 1);
+
+      const startIdx = STATE.currentPage * CONFIG.pageSize;
+      const visibleEntries = STATE.entries.slice(startIdx, startIdx + CONFIG.pageSize);
+
+      const baseRadii = visibleEntries.map((item) => computeBaseRadius(item.content));
+      STATE.globalScale = computeOptimalGlobalScale(baseRadii);
+      updateScaleBadgeUI();
+
+      // 分批從星空上方錯落落下，避免同時重疊推擠
+      const cols = Math.max(4, Math.floor(window.innerWidth / 120));
+      visibleEntries.forEach((entry, localIdx) => {
+        const globalIdx = startIdx + localIdx;
+        const col = localIdx % cols;
+        const row = Math.floor(localIdx / cols);
+        const colWidth = (window.innerWidth - 100) / cols;
+        const spawnX = 50 + col * colWidth + colWidth * (0.25 + Math.random() * 0.5);
+        const spawnY = -75 - row * 105 - Math.random() * 35;
+
+        createBubbleItem(entry, globalIdx, {
+          x: spawnX,
+          y: spawnY,
+          scale: STATE.globalScale
+        });
+      });
+
+      updatePaginationUI();
+      if (STATE.searchQuery) {
+        applySearchFilter();
+      }
+
+      if (announceSwitch && visibleEntries.length > 0) {
+        const startNum = startIdx + 1;
+        const endNum = startIdx + visibleEntries.length;
+        showToast(`已切換顯示第 ${startNum} – ${endNum} 則時光膠囊`, 'layers');
+      }
+    }
+
+    function goToPage(pageIndex, announce = true) {
+      const totalPages = Math.max(1, Math.ceil(STATE.entries.length / CONFIG.pageSize));
+      const clampedPage = Math.min(Math.max(0, pageIndex), totalPages - 1);
+      if (clampedPage === STATE.currentPage && bubbleItems.length > 0) return;
+
+      STATE.currentPage = clampedPage;
+      renderCurrentPageBubbles(announce);
+    }
+
+    function renderInitialBubbles(entriesList) {
+      STATE.entries = [...entriesList];
+      STATE.entryIdsSet = new Set(entriesList.map((e) => e.id));
+      STATE.currentPage = 0;
+
+      updateTotalCountUI();
+      renderCurrentPageBubbles(false);
+    }
+
+    function appendNewBubblesOnly(newEntries) {
+      const prevTotal = STATE.entries.length;
+      const startGlobalIndex = prevTotal;
+
+      newEntries.forEach((entry) => {
+        STATE.entries.push(entry);
+        STATE.entryIdsSet.add(entry.id);
+      });
+
+      updateTotalCountUI();
+
+      // 若目前正在最後一頁且該頁仍有空位（未滿 50 則），直接從星空落下新膠囊而不打亂既有堆疊
+      const currentPageStart = STATE.currentPage * CONFIG.pageSize;
+      const currentPageEnd = currentPageStart + CONFIG.pageSize;
+
+      let spawnedOnCurrentPage = 0;
+      newEntries.forEach((entry, idx) => {
+        const gIdx = startGlobalIndex + idx;
+        if (gIdx >= currentPageStart && gIdx < currentPageEnd) {
+          createBubbleItem(entry, gIdx, {
+            isNew: true,
+            y: -90 - spawnedOnCurrentPage * 95
+          });
+          spawnedOnCurrentPage++;
+        }
+      });
+
+      if (spawnedOnCurrentPage > 0) {
+        const nextScale = computeOptimalGlobalScale(bubbleItems.map((b) => b.baseRadius));
+        applyGlobalScaleToAllBubbles(nextScale);
+        if (STATE.searchQuery) {
+          applySearchFilter();
+        }
+      }
+
+      updatePaginationUI();
+      showToast(`收到 ${newEntries.length} 則新封存時光膠囊！`, 'sparkles');
+    }
+
+    /**
+     * ========================================================================
+     * 5. 輕晃堆疊、即時搜尋高亮與閱讀燈箱互動
+     * ========================================================================
+     */
+    function shakeBubbles() {
+      if (bubbleItems.length === 0) return;
+      bubbleItems.forEach((item) => {
+        Sleeping.set(item.body, false);
+        Body.setVelocity(item.body, {
+          x: (Math.random() - 0.5) * 14,
+          y: -(5 + Math.random() * 8)
+        });
+      });
+      showToast('已輕晃星夜時光膠囊堆疊', 'waves');
+    }
+
+    function applySearchFilter() {
+      const q = STATE.searchQuery.trim().toLowerCase();
+      if (!q) {
+        bubbleItems.forEach((item) => {
+          item.el.classList.remove('bubble-dimmed', 'bubble-highlighted');
+        });
+        return;
+      }
+
+      let currentPageMatches = 0;
+      bubbleItems.forEach((item) => {
+        const haystack = `${item.entry.author} ${item.entry.content} ${item.entry.date}`.toLowerCase();
+        if (haystack.includes(q)) {
+          item.el.classList.remove('bubble-dimmed');
+          item.el.classList.add('bubble-highlighted');
+          currentPageMatches++;
+        } else {
+          item.el.classList.remove('bubble-highlighted');
+          item.el.classList.add('bubble-dimmed');
+        }
+      });
+
+      if (currentPageMatches === 0) {
+        const globalMatches = STATE.entries.filter((entry) =>
+          `${entry.author} ${entry.content} ${entry.date}`.toLowerCase().includes(q)
+        ).length;
+
+        if (globalMatches > 0) {
+          showToast(`目前分頁無符合項目，其他分頁共有 ${globalMatches} 則符合`, 'search');
+        } else {
+          showToast(`找不到包含「${STATE.searchQuery.trim()}」的時光膠囊`, 'search');
+        }
+      }
+    }
+
+    function openDetailModal(index) {
+      if (!STATE.entries || STATE.entries.length === 0) return;
+      const total = STATE.entries.length;
+      const safeIndex = ((index % total) + total) % total;
+      STATE.activeModalIndex = safeIndex;
+
+      // 若閱讀切換跨過 50 則分頁邊界，同步更新後方舞台分頁
+      const targetPage = Math.floor(safeIndex / CONFIG.pageSize);
+      if (targetPage !== STATE.currentPage) {
+        STATE.currentPage = targetPage;
+        renderCurrentPageBubbles(false);
+      }
+
+      const entry = STATE.entries[safeIndex];
+      const palette = CONFIG.jewelPalette[safeIndex % CONFIG.jewelPalette.length];
+
+      const modal = document.getElementById('detail-modal');
+      const colorBar = document.getElementById('modal-color-bar');
+      const avatar = document.getElementById('modal-avatar');
+      const authorEl = document.getElementById('modal-author');
+      const dateEl = document.getElementById('modal-date');
+      const contentEl = document.getElementById('modal-content');
+      const indicatorEl = document.getElementById('modal-index-indicator');
+
+      if (colorBar) colorBar.style.background = palette.accent;
+      if (avatar) {
+        avatar.textContent = Array.from(entry.author)[0] || '露';
+        avatar.style.background = palette.bg;
+        avatar.style.borderColor = palette.border;
+        avatar.style.color = palette.text;
+      }
+      if (authorEl) authorEl.textContent = entry.author;
+      if (dateEl) dateEl.textContent = entry.date;
+      if (contentEl) contentEl.textContent = entry.content;
+      if (indicatorEl) indicatorEl.textContent = `第 ${safeIndex + 1} / ${total} 則時光膠囊`;
+
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeDetailModal() {
+      const modal = document.getElementById('detail-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+      STATE.activeModalIndex = -1;
+    }
+
+    function navigateModal(delta) {
+      if (STATE.activeModalIndex < 0 || STATE.entries.length === 0) return;
+      openDetailModal(STATE.activeModalIndex + delta);
+    }
+
+    /**
+     * ========================================================================
+     * 6. 網站說明彈窗（首次載入 & 點擊左上 Banner 開啟 + 右側 1:1 圖片高度同步）
+     * ========================================================================
+     */
+    function syncIntroModalImageSize() {
+      const contentCol = document.getElementById('intro-modal-content-col');
+      const imgCol = document.getElementById('intro-modal-img-col');
+      if (!contentCol || !imgCol) return;
+
+      // 僅在寬度與高度皆充足的螢幕顯示並同步 1:1 高度，解析度過小時自動隱藏附圖
+      if (window.innerWidth >= 768 && window.innerHeight > 480) {
+        imgCol.classList.remove('hidden');
+        imgCol.classList.add('flex');
+        const textHeight = contentCol.offsetHeight;
+        if (textHeight > 0) {
+          imgCol.style.width = `${textHeight}px`;
+          imgCol.style.height = `${textHeight}px`;
+        }
+      } else {
+        imgCol.classList.add('hidden');
+        imgCol.classList.remove('flex');
+        imgCol.style.width = '';
+        imgCol.style.height = '';
+      }
+    }
+
+    function openIntroModal() {
+      const modal = document.getElementById('intro-modal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      requestAnimationFrame(() => {
+        syncIntroModalImageSize();
+      });
+    }
+
+    function closeIntroModal() {
+      const modal = document.getElementById('intro-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    /**
+     * ========================================================================
+     * 7. 介面事件綁定與初始化啟動
+     * ========================================================================
+     */
+    function bindUIEvents() {
+      // 左上角 Banner 點擊與鍵盤開啟說明彈窗
+      const bannerTrigger = document.getElementById('banner-trigger');
+      if (bannerTrigger) {
+        bannerTrigger.addEventListener('click', openIntroModal);
+        bannerTrigger.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openIntroModal();
+          }
+        });
+      }
+
+      // 從第一則閱讀
+      const readFirstBtn = document.getElementById('read-first-btn');
+      if (readFirstBtn) {
+        readFirstBtn.addEventListener('click', () => {
+          if (STATE.entries.length > 0) {
+            openDetailModal(0);
+          } else {
+            showToast('目前尚無可閱讀的時光膠囊', 'info');
+          }
+        });
+      }
+
+      // 即時搜尋框與清除按鈕
+      const searchInput = document.getElementById('search-input');
+      const clearSearchBtn = document.getElementById('clear-search-btn');
+      if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+          STATE.searchQuery = e.target.value;
+          if (clearSearchBtn) {
+            clearSearchBtn.classList.toggle('hidden', !STATE.searchQuery);
+          }
+          applySearchFilter();
+        });
+      }
+      if (clearSearchBtn) {
+        clearSearchBtn.addEventListener('click', () => {
+          STATE.searchQuery = '';
+          if (searchInput) searchInput.value = '';
+          clearSearchBtn.classList.add('hidden');
+          applySearchFilter();
+        });
+      }
+
+      // 輕晃堆疊與手動同步按鈕
+      const shakeBtn = document.getElementById('shake-btn');
+      if (shakeBtn) shakeBtn.addEventListener('click', shakeBubbles);
+
+      const refreshBtn = document.getElementById('refresh-btn');
+      if (refreshBtn) refreshBtn.addEventListener('click', () => syncGoogleSheetData(true));
+
+      // 50 則分頁前後切換按鈕
+      const prevPageBtn = document.getElementById('prev-page-btn');
+      const nextPageBtn = document.getElementById('next-page-btn');
+      if (prevPageBtn) {
+        prevPageBtn.addEventListener('click', () => goToPage(STATE.currentPage - 1, true));
+      }
+      if (nextPageBtn) {
+        nextPageBtn.addEventListener('click', () => goToPage(STATE.currentPage + 1, true));
+      }
+
+      // 單則時光膠囊閱讀燈箱控制
+      const detailModal = document.getElementById('detail-modal');
+      const closeDetailBtn = document.getElementById('close-detail-btn');
+      const prevMsgBtn = document.getElementById('prev-msg-btn');
+      const nextMsgBtn = document.getElementById('next-msg-btn');
+
+      if (closeDetailBtn) closeDetailBtn.addEventListener('click', closeDetailModal);
+      if (prevMsgBtn) prevMsgBtn.addEventListener('click', () => navigateModal(-1));
+      if (nextMsgBtn) nextMsgBtn.addEventListener('click', () => navigateModal(1));
+      if (detailModal) {
+        detailModal.addEventListener('click', (e) => {
+          if (e.target === detailModal) closeDetailModal();
+        });
+      }
+
+      // 網站說明彈窗控制
+      const introModal = document.getElementById('intro-modal');
+      const closeIntroBtn = document.getElementById('close-intro-btn');
+      const confirmIntroBtn = document.getElementById('confirm-intro-btn');
+
+      if (closeIntroBtn) closeIntroBtn.addEventListener('click', closeIntroModal);
+      if (confirmIntroBtn) confirmIntroBtn.addEventListener('click', closeIntroModal);
+      if (introModal) {
+        introModal.addEventListener('click', (e) => {
+          if (e.target === introModal) closeIntroModal();
+        });
+      }
+
+      // 監聽說明彈窗文字欄高度變化以即時同步右側 1:1 圖片高度
+      const contentCol = document.getElementById('intro-modal-content-col');
+      if (contentCol && window.ResizeObserver) {
+        const ro = new ResizeObserver(() => syncIntroModalImageSize());
+        ro.observe(contentCol);
+      }
+
+      // 全域鍵盤快捷鍵（Esc 關閉彈窗、左右方向鍵切換時光膠囊）
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (introModal && !introModal.classList.contains('hidden')) {
+            closeIntroModal();
+          } else if (detailModal && !detailModal.classList.contains('hidden')) {
+            closeDetailModal();
+          }
+        } else if (detailModal && !detailModal.classList.contains('hidden')) {
+          if (e.key === 'ArrowLeft') navigateModal(-1);
+          if (e.key === 'ArrowRight') navigateModal(1);
+        }
+      });
+
+      // 視窗尺寸調整時重建邊界並動態計算最適縮放比例
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          createViewportBoundaries();
+          syncIntroModalImageSize();
+          if (bubbleItems.length > 0) {
+            const nextScale = computeOptimalGlobalScale(bubbleItems.map((b) => b.baseRadius));
+            applyGlobalScaleToAllBubbles(nextScale);
+          }
+        }, 140);
+      });
+    }
+
+    window.addEventListener('load', () => {
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+      initStarfieldBackground();
+      initPhysicsEngine();
+      bindUIEvents();
+
+      // 首次載入網站自動彈出活動與網站說明視窗
+      openIntroModal();
+
+      // 立即同步試算表資料並啟動每 30 秒自動輪詢
+      syncGoogleSheetData(false);
+      STATE.autoSyncTimer = setInterval(() => {
+        syncGoogleSheetData(false);
+      }, CONFIG.refreshIntervalMs);
+    });
+  </script>
+</body>
+</html>
